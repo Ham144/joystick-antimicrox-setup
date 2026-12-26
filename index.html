@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joystick Practice — Mapping Recall</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1f2630; --line:#30363d;
+    --text:#f0f3f6; --muted:#9aa4b2; --accent:#58a6ff;
+    --ok:#2ea043; --okbg:#0f2d1a; --bad:#f85149; --badbg:#3a1416; --warn:#d29922;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,Arial,sans-serif}
+  body{min-height:100vh;display:flex;flex-direction:column}
+  header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+  h1{font-size:26px;margin:0}
+  .modes{display:flex;gap:8px;flex-wrap:wrap}
+  button{font:inherit;cursor:pointer;border:2px solid var(--line);background:var(--panel2);color:var(--text);border-radius:12px;padding:10px 18px;font-size:20px}
+  button:hover{border-color:var(--accent)}
+  button.active{background:var(--accent);color:#06101f;border-color:var(--accent);font-weight:700}
+  .stats{display:flex;gap:22px;font-size:22px;flex-wrap:wrap}
+  .stats b{font-size:28px}
+  .stats .lbl{color:var(--muted);font-size:16px;display:block}
+  main{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px 24px 30px;gap:18px}
+  .hint{color:var(--muted);font-size:22px;text-align:center}
+  .card{width:min(1100px,100%);background:var(--panel);border:3px solid var(--line);border-radius:22px;padding:30px 34px;text-align:center;transition:border-color .15s, background .15s}
+  .card.ok{border-color:var(--ok);background:var(--okbg)}
+  .card.bad{border-color:var(--bad);background:var(--badbg)}
+  .prompt{font-size:84px;font-weight:800;line-height:1.1;letter-spacing:1px;margin:6px 0}
+  .prompt.joy{font-size:72px}
+  .meaning{font-size:34px;color:#c9d1d9;margin-bottom:8px}
+  .timer{height:8px;background:var(--panel2);border-radius:6px;overflow:hidden;margin:18px auto 6px;width:80%}
+  .timer > div{height:100%;width:100%;background:var(--accent)}
+  .feedback{min-height:120px;font-size:34px;margin-top:14px;line-height:1.35}
+  .feedback .big{font-size:52px;font-weight:800}
+  .feedback .ans{color:#ffd866;font-weight:800}
+  .ok .feedback .big{color:#56d364}
+  .bad .feedback .big{color:#ff7b72}
+  .small{font-size:22px;color:var(--muted)}
+  .row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  .options{display:grid;grid-template-columns:1fr 1fr;gap:16px;width:min(1100px,100%)}
+  .options button{font-size:34px;padding:22px 16px;font-weight:700;text-align:center}
+  .options button.correct{background:var(--ok);border-color:var(--ok);color:#fff}
+  .options button.wrong{background:var(--bad);border-color:var(--bad);color:#fff}
+  .options button .num{display:inline-block;min-width:38px;color:var(--muted);font-weight:400}
+  .options button.correct .num,.options button.wrong .num{color:#fff}
+  kbd{display:inline-block;background:#2d333b;border:2px solid #545d68;border-bottom-width:4px;border-radius:8px;padding:0 12px;font-family:inherit}
+  .ref{width:min(1200px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 22px}
+  .ref h2{margin:0 0 10px;font-size:28px}
+  table{width:100%;border-collapse:collapse;font-size:24px}
+  th,td{border-bottom:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}
+  th{color:var(--muted);font-weight:600}
+  td.j{font-weight:700;font-size:28px;color:#ffd866;white-space:nowrap}
+  .note{color:var(--muted);font-size:19px;margin-top:10px;line-height:1.45}
+  .hidden{display:none !important}
+  .log{font-size:18px;color:var(--muted)}
+  @media (max-width:800px){ .prompt{font-size:54px} .options{grid-template-columns:1fr} }
+
+  .sym{font-family:"Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",sans-serif;font-size:1.2em;line-height:1}
+  body.modeB .card{padding:16px 28px}
+  body.modeB .prompt.joy{font-size:64px}
+  body.modeB .feedback{min-height:0}
+  body.modeB .feedback:not(:empty){min-height:90px;margin-top:8px}
+  body.modeB .options button{padding:14px 16px}
+  .prompt.long{font-size:64px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎮 Joystick Practice</h1>
+  <div class="modes">
+    <button id="modeA" class="active">Mode 1: Shortcut → Joystick</button>
+    <button id="modeB">Mode 2: Joystick → Shortcut</button>
+    <button id="refBtn">📋 Mapping table</button>
+  </div>
+  <div class="stats">
+    <div><span class="lbl">Correct / Total</span><b id="stScore">0 / 0</b></div>
+    <div><span class="lbl">Streak</span><b id="stStreak">0</b> 🔥</div>
+    <div><span class="lbl">Best streak</span><b id="stBest">0</b></div>
+  </div>
+</header>
+
+<main>
+  <div class="hint" id="hint"></div>
+
+  <div class="card" id="card">
+    <div class="prompt" id="prompt">…</div>
+    <div class="meaning" id="meaning"></div>
+    <div class="timer"><div id="timerBar"></div></div>
+    <div class="feedback" id="feedback"></div>
+  </div>
+
+  <div class="options hidden" id="options"></div>
+
+  <div class="row">
+    <button id="revealBtn">🤔 Show the answer</button>
+    <button id="nextBtn">Skip ➜</button>
+    <button id="pauseBtn">⏸ Pause</button>
+    <button id="resetBtn">Reset score</button>
+  </div>
+  <div class="log" id="log"></div>
+
+  <div class="ref hidden" id="ref">
+    <h2>Joystick mapping table</h2>
+    <table>
+      <thead><tr><th>Joystick button</th><th>Keyboard / mouse result</th><th>What it's for</th></tr></thead>
+      <tbody id="refBody"></tbody>
+    </table>
+    <div class="note">
+      R1 = hold to boost (faster cursor &amp; scroll). It sends no keyboard key, so it only appears in this table.<br>
+      Left stick = move the mouse cursor. Right stick up/down = slow, smooth scroll for reading (hold R1 = fast scroll); right stick left/right = not assigned.<br>
+      D-pad left / right = running-apps switcher: it stays open, step through the apps with D-pad left / right, confirm with □, cancel with Start.<br>
+      × double-tap = select a word. Hold × = drag.<br>
+      L2 and R2 can't be held at the same time.
+    </div>
+  </div>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+/* ===================== MAPPING DATA ===================== */
+// mode1:false = asked in Mode 2 only (the browser can't read that joystick input reliably).
+// also: extra input ids that count as correct for this item.
+var VOICE_NOTE = "△ = voice typing. In Grok Bot: Grok Bot voice (Ctrl+D), hold △ to talk. In other apps: Windows voice typing (Win+H), tap △ to start / stop.";
+var SWITCH_NOTE = "D-pad left / right opens the running-apps switcher and keeps it open. Step with D-pad left / right, confirm with □ (Enter), cancel with Start (Esc).";
+var ITEMS = [
+  {id:"lclick",  kb:"Left click",       mean:"left mouse click (hold = drag)",  joy:"× (or L3)",                 kind:"lclick"},
+  {id:"rclick",  kb:"Right click",      mean:"right mouse click",              joy:"R3",                          kind:"rclick"},
+  {id:"enter",   kb:"Enter",            mean:"send / confirm",                 joy:"□",                           kind:"key"},
+  {id:"cback",   kb:"Ctrl+Backspace",   mean:"delete one word (hold ○ repeats)", joy:"○",                         kind:"key"},
+  {id:"voice",   kb:"Ctrl+D / Win+H",   mean:"voice typing (depends on the app)", joy:"△",                        kind:"voice", note:VOICE_NOTE},
+  {id:"ctrlk",   kb:"Ctrl+K",           mean:"Grok Bot: jump to / bot picker",  joy:"Select (or L2 + D-pad up)",   kind:"key"},
+  {id:"esc",     kb:"Esc",              mean:"cancel / close popup",           joy:"Start",                       kind:"key"},
+  {id:"shift",   kb:"Shift",            mean:"Shift key (held)",               joy:"L1 (hold)",                   kind:"key"},
+  {id:"shenter", kb:"Shift+Enter",      mean:"new line",                       joy:"L1 + □",                      kind:"key"},
+  {id:"up",      kb:"↑ Up arrow",       mean:"move up in menus / lists",       joy:"D-pad up (or R2 + D-pad up)", kind:"key"},
+  {id:"down",    kb:"↓ Down arrow",     mean:"move down in menus / lists",     joy:"D-pad down (or R2 + D-pad down)", kind:"key"},
+  {id:"left",    kb:"← Left arrow",     mean:"move left",                      joy:"L2 + D-pad left",             kind:"key"},
+  {id:"right",   kb:"→ Right arrow",    mean:"move right",                     joy:"L2 + D-pad right",            kind:"key"},
+  {id:"shup",    kb:"Shift+↑",          mean:"select text upward",             joy:"L1 + D-pad up",               kind:"key"},
+  {id:"shdown",  kb:"Shift+↓",          mean:"select text downward",           joy:"L1 + D-pad down",             kind:"key"},
+  {id:"swnext",  kb:"Ctrl+Alt+Tab",     mean:"running-apps switcher: open / next app (stays open; confirm with □, cancel with Start)", joy:"D-pad right", kind:"switcher", note:SWITCH_NOTE},
+  {id:"swprev",  kb:"Ctrl+Alt+Shift+Tab", mean:"running-apps switcher: open / previous app (stays open; confirm with □, cancel with Start)", joy:"D-pad left", kind:"switcher", note:SWITCH_NOTE},
+  {id:"tab",     kb:"Tab",              mean:"next field / next item",         joy:"R2 + D-pad right",            kind:"key"},
+  {id:"shtab",   kb:"Shift+Tab",        mean:"previous field / previous item", joy:"R2 + D-pad left",             kind:"key"},
+  {id:"ctrlc",   kb:"Ctrl+C",           mean:"copy",                           joy:"L2 + □",                      kind:"key"},
+  {id:"ctrlv",   kb:"Ctrl+V",           mean:"paste",                          joy:"L2 + △",                      kind:"key"},
+  {id:"ctrlw",   kb:"Ctrl+W",           mean:"close tab",                      joy:"L2 + ○",                      kind:"key"},
+  {id:"ctrla",   kb:"Ctrl+A",           mean:"select all",                     joy:"L2 + ×",                      kind:"key"},
+  {id:"ctrlz",   kb:"Ctrl+Z",           mean:"undo",                           joy:"L2 + D-pad down",             kind:"key"},
+  {id:"snip",    kb:"Win+Shift+S",      mean:"partial screenshot (then drag with ×, paste with L2 + △)", joy:"L2 + L1", kind:"snip"},
+  {id:"r2up",    kb:"↑ Up arrow",       mean:"move up",                        joy:"R2 + D-pad up",               kind:"key", mode1:false},
+  {id:"r2down",  kb:"↓ Down arrow",     mean:"move down",                      joy:"R2 + D-pad down",             kind:"key", mode1:false},
+  {id:"rsup",    kb:"Scroll up",        mean:"slow, smooth scroll up for reading (hold R1 = fast)", joy:"Right stick up", kind:"scroll", mode1:false},
+  {id:"rsdown",  kb:"Scroll down",      mean:"slow, smooth scroll down for reading (hold R1 = fast)", joy:"Right stick down", kind:"scroll", mode1:false}
+];
+var BY_ID = {}; ITEMS.forEach(function(it){ BY_ID[it.id] = it; });
+var ITEMS_A = ITEMS.filter(function(it){ return it.mode1 !== false; });
+
+var REF_ROWS = [
+  ["×", "Left click", "left mouse click (hold = drag); double-tap × = select a word"],
+  ["L3", "Left click", "left mouse click"],
+  ["R3", "Right click", "right mouse click"],
+  ["□", "Enter", "send / confirm"],
+  ["○", "Ctrl+Backspace", "delete one word (hold = repeat)"],
+  ["△", "Ctrl+D in Grok Bot / Win+H in other apps", "voice typing: Grok Bot voice = hold △ to talk; Windows voice typing = tap △ to start / stop"],
+  ["Select", "Ctrl+K", "Grok Bot: jump to / bot picker"],
+  ["Start", "Esc", "cancel / close popup"],
+  ["L1", "Shift (held)", "L1 + □ = Shift+Enter (new line); L1 + D-pad up / down = select text"],
+  ["L1 + □", "Shift+Enter", "new line"],
+  ["R1", "Boost", "hold = faster cursor & scroll"],
+  ["D-pad up / down", "Up arrow / Down arrow", "menu / list navigation (hold repeats after a short pause)"],
+  ["D-pad right", "Ctrl+Alt+Tab", "running-apps switcher: opens and stays open, next app; confirm with □, cancel with Start"],
+  ["D-pad left", "Ctrl+Alt+Shift+Tab", "running-apps switcher: opens and stays open, previous app; confirm with □, cancel with Start"],
+  ["L1 + D-pad up / down", "Shift+↑ / Shift+↓", "select text"],
+  ["L2 + □", "Ctrl+C", "copy"],
+  ["L2 + △", "Ctrl+V", "paste"],
+  ["L2 + ○", "Ctrl+W", "close tab"],
+  ["L2 + ×", "Ctrl+A", "select all"],
+  ["L2 + D-pad up", "Ctrl+K", "Grok Bot: jump to / bot picker"],
+  ["L2 + D-pad down", "Ctrl+Z", "undo"],
+  ["L2 + D-pad left / right", "Left arrow / Right arrow", "move left / right (hold repeats)"],
+  ["L2 + L1", "Win+Shift+S", "partial screenshot"],
+  ["R2", "Alt (held)", "Alt layer"],
+  ["R2 + D-pad right", "Tab", "next field / next item"],
+  ["R2 + D-pad left", "Shift+Tab", "previous field / previous item"],
+  ["R2 + D-pad up / down", "Up arrow / Down arrow", "menu / list navigation"],
+  ["Left stick", "Move mouse cursor", "R1 held = faster"],
+  ["Right stick up / down", "Scroll", "slow, smooth scroll for reading (speed 7); hold R1 = fast scroll (speed 60)"],
+  ["Right stick left / right", "Not assigned", ""]
+];
+
+/* ===================== CHECKER (pure) ===================== */
+var MODS = {Control:1, Shift:1, Alt:1, AltGraph:1, Meta:1, OS:1, "ControlLeft":1};
+var TIMEOUT_MS = 15000;
+var MOD_GRACE_MS = 220;   // letter may arrive before Ctrl/Shift
+var START_GRACE_MS = 350; // ignore leftover D-pad turbo from the previous question
+
+function normKey(e){
+  var k = e.key || "";
+  if (k === "Esc") k = "Escape";
+  if (k === "Left") k = "ArrowLeft"; if (k === "Right") k = "ArrowRight";
+  if (k === "Up") k = "ArrowUp"; if (k === "Down") k = "ArrowDown";
+  k = k.toLowerCase();
+  if (e.code && /^Key[A-Z]$/.test(e.code)) k = e.code.slice(3).toLowerCase();
+  if (e.code === "Backspace") k = "backspace";
+  return k;
+}
+function isModifierOnly(e){
+  return !!MODS[e.key] || /^Shift|Control|Alt|Meta/.test(e.code || "") && /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code || "");
+}
+
+// Turn a keyboard event into an input id. mods = effective {ctrl, shift, alt, meta}.
+function keyInputId(e, mods){
+  if (isModifierOnly(e)) {
+    if (e.key === "Shift" && !mods.ctrl && !mods.alt && !mods.meta) return "shift";
+    return null; // Ctrl / Alt / Win alone: ignore
+  }
+  var k = normKey(e);
+  var c = !!mods.ctrl, s = !!mods.shift, a = !!mods.alt, m = !!mods.meta;
+  if (m) {
+    if (k === "h" && !c && !s && !a) return "voice";
+    if (k === "s" && s && !c && !a) return "snip";
+    return "other";
+  }
+  if (k === "enter") return (s && !c && !a) ? "shenter" : (!s && !c && !a ? "enter" : "other");
+  if (k === "escape") return (!c && !s && !a) ? "esc" : "other";
+  if (k === "backspace") return (c && !s && !a) ? "cback" : "other";
+  if (k === "tab") {
+    if (c && a && !m) return s ? "swprev" : "swnext";   // sticky running-apps switcher
+    if (!c && !a && !m) return s ? "shtab" : "tab";
+    return "other";
+  }
+  var arrows = {arrowup:"up", arrowdown:"down", arrowleft:"left", arrowright:"right"};
+  if (arrows[k]) {
+    if (c || a) return "other";
+    return s ? "sh" + arrows[k] : arrows[k];
+  }
+  if (c && !s && !a) {
+    var mm = {a:"ctrla", c:"ctrlc", d:"voice", k:"ctrlk", v:"ctrlv", w:"ctrlw", z:"ctrlz"};
+    if (mm[k]) return mm[k];
+  }
+  return "other";
+}
+
+function inputLabel(id, e){
+  if (id === "voice") return (e && e.metaKey) ? "Win+H" : "Ctrl+D";
+  if (BY_ID[id]) return BY_ID[id].kb;
+  if (id === "lclick") return "Left click";
+  if (id === "rclick") return "Right click";
+  if (!e) return "another key";
+  var parts = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  if (e.metaKey) parts.push("Win");
+  var k = normKey(e);
+  var names = {arrowup:"↑", arrowdown:"↓", arrowleft:"←", arrowright:"→", " ":"Space", escape:"Esc"};
+  parts.push(names[k] || (k.length === 1 ? k.toUpperCase() : k));
+  return parts.join("+");
+}
+
+// Does the input match the question?
+function isCorrect(itemId, inputId){
+  if (itemId === inputId) return true;
+  var it = BY_ID[itemId];
+  if (it && it.also && it.also.indexOf(inputId) >= 0) return true;
+  // window blur: the running-apps switcher opened; direction can't be read
+  if (inputId === "altblur" && it && it.kind === "switcher") return true;
+  return false;
+}
+
+/* Raw gamepad buttons -> joystick action.
+   DragonRise pad, raw order (0-based Gamepad API index):
+   0 △, 1 ○, 2 ×, 3 □, 4 L1, 5 R1, 6 L2, 7 R2, 8 Select, 9 Start, 10 L3, 11 R3.
+   If the browser reports the "standard" mapping, use the standard order instead. */
+var RAW_MAP = {0:"tri", 1:"cir", 2:"cross", 3:"sq", 4:"l1", 5:"r1", 6:"l2", 7:"r2", 8:"select", 9:"start", 10:"l3", 11:"r3"};
+var STD_MAP = {0:"cross", 1:"cir", 2:"sq", 3:"tri", 4:"l1", 5:"r1", 6:"l2", 7:"r2", 8:"select", 9:"start", 10:"l3", 11:"r3", 12:"dup", 13:"ddown", 14:"dleft", 15:"dright"};
+function padButtonName(index, mapping){
+  var m = mapping === "standard" ? STD_MAP : RAW_MAP;
+  return m[index] || null;
+}
+// pressed: {name:true}. Returns {id, label} or null (layer / boost buttons alone).
+function padAction(name, pressed){
+  var l2 = !!pressed.l2, r2 = !!pressed.r2, l1 = !!pressed.l1;
+  var label;
+  if (l2 && !r2) {
+    var c = {sq:"ctrlc", tri:"ctrlv", cir:"ctrlw", cross:"ctrla", dup:"ctrlk", ddown:"ctrlz", dleft:"left", dright:"right", l1:"snip", select:"shenter"};
+    if (c[name]) return {id:c[name], label:"L2 + " + PAD_LABEL[name]};
+  }
+  if (r2 && !l2) {
+    if (name === "dright") return {id:"tab", label:"R2 + D-pad right"};
+    if (name === "dleft") return {id:"shtab", label:"R2 + D-pad left"};
+    if (name === "dup") return {id:"up", label:"R2 + D-pad up"};
+    if (name === "ddown") return {id:"down", label:"R2 + D-pad down"};
+  }
+  if (l1 && !l2 && !r2) {
+    var s = {sq:"shenter", dup:"shup", ddown:"shdown"};
+    if (s[name]) return {id:s[name], label:"L1 + " + PAD_LABEL[name]};
+  }
+  var base = {cross:"lclick", l3:"lclick", r3:"rclick", sq:"enter", cir:"cback", tri:"voice", select:"ctrlk", start:"esc",
+              dup:"up", ddown:"down", dleft:"swprev", dright:"swnext"};
+  if (base[name]) return {id:base[name], label:PAD_LABEL[name]};
+  return null; // L1 alone handled separately (Shift); L2, R2, R1 alone: nothing
+}
+var PAD_LABEL = {tri:"△", cir:"○", cross:"×", sq:"□", l1:"L1", r1:"R1", l2:"L2", r2:"R2", select:"Select", start:"Start", l3:"L3", r3:"R3",
+                 dup:"D-pad up", ddown:"D-pad down", dleft:"D-pad left", dright:"D-pad right"};
+
+/* Simple spaced repetition: weight goes up when wrong, down when correct */
+function newWeights(){ var w = {}; ITEMS.forEach(function(it){ w[it.id] = 1; }); return w; }
+function updateWeight(w, id, ok){
+  if (ok) w[id] = Math.max(1, (w[id] || 1) * 0.6);
+  else w[id] = Math.min(12, (w[id] || 1) * 2 + 1);
+  return w;
+}
+function poolFor(mode){ return mode === "B" ? ITEMS : ITEMS_A; }
+function pickNext(w, lastId, rnd, mode){
+  rnd = rnd || Math.random;
+  var items = poolFor(mode);
+  var pool = items.filter(function(it){ return it.id !== lastId || items.length === 1; });
+  var total = pool.reduce(function(s, it){ return s + (w[it.id] || 1); }, 0);
+  var r = rnd() * total;
+  for (var i = 0; i < pool.length; i++){ r -= (w[pool[i].id] || 1); if (r <= 0) return pool[i]; }
+  return pool[pool.length - 1];
+}
+
+function shuffle(arr){ for (var i = arr.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)); var t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; }
+function makeOptions(item){
+  // distractors must show a different shortcut text than the answer (Ctrl+K and the arrow keys appear on more than one item)
+  var others = shuffle(ITEMS.filter(function(it){ return it.kb !== item.kb; }));
+  var mod = item.kb.split("+")[0];
+  others.sort(function(a, b){ return (b.kb.split("+")[0] === mod) - (a.kb.split("+")[0] === mod); });
+  var pick = [], seen = {};
+  for (var i = 0; i < others.length && pick.length < 3; i++){
+    if (seen[others[i].kb]) continue;
+    seen[others[i].kb] = 1;
+    pick.push(others[i]);
+  }
+  return shuffle(pick.concat([item]));
+}
+
+if (typeof window !== "undefined" && window.__JOY_TEST__) {
+  window.__JOY_API__ = {ITEMS:ITEMS, ITEMS_A:ITEMS_A, keyInputId:keyInputId, isCorrect:isCorrect, newWeights:newWeights, updateWeight:updateWeight, pickNext:pickNext, makeOptions:makeOptions, isModifierOnly:isModifierOnly, normKey:normKey, padButtonName:padButtonName, padAction:padAction};
+  return;
+}
+
+/* ===================== STATE ===================== */
+var LS = "joytrainer.v2";
+var state = {mode:"A", weights:{A:newWeights(), B:newWeights()}, score:{A:{ok:0,total:0}, B:{ok:0,total:0}}, streak:{A:0,B:0}, best:{A:0,B:0}};
+try { var saved = JSON.parse(localStorage.getItem(LS) || "null"); if (saved) { for (var kk in state) if (saved[kk] !== undefined) state[kk] = saved[kk]; } } catch(err){}
+function save(){ try { localStorage.setItem(LS, JSON.stringify(state)); } catch(err){} }
+
+var cur = null;
+var phase = "idle";      // asking | feedback | paused
+var lastId = {A:null, B:null};
+var qStart = 0;
+var timerInt = null, nextTimer = null, graceTimer = null, blurTimer = null;
+var pendingBlur = false;
+var held = {};
+var pendingBare = null;
+var quizActive = true;
+var options = [];
+var suppressWinUp = false;
+
+var $ = function(id){ return document.getElementById(id); };
+var card = $("card"), promptEl = $("prompt"), meaningEl = $("meaning"), fb = $("feedback"), bar = $("timerBar");
+
+function renderStats(){
+  var m = state.mode, s = state.score[m];
+  $("stScore").textContent = s.ok + " / " + s.total;
+  $("stStreak").textContent = state.streak[m];
+  $("stBest").textContent = state.best[m];
+}
+
+function setMode(m){
+  state.mode = m; save();
+  document.body.classList.toggle("modeB", m === "B");
+  $("log").textContent = "";
+  $("modeA").classList.toggle("active", m === "A");
+  $("modeB").classList.toggle("active", m === "B");
+  $("options").classList.toggle("hidden", m !== "B");
+  $("hint").innerHTML = m === "A"
+    ? "Look at the keyboard shortcut, then press the matching <b>joystick</b> button. (Time: 15 seconds)"
+    : "Look at the <b>joystick</b> combo, then pick the correct keyboard shortcut: click an option with the mouse / ×, or press 1–4 on the keyboard.";
+  renderStats();
+  nextQuestion();
+}
+
+function nextQuestion(){
+  clearTimeout(nextTimer); clearTimeout(graceTimer); clearTimeout(blurTimer); clearTimeout(l1Timer);
+  pendingBlur = false; l1Pending = false;
+  var m = state.mode;
+  cur = pickNext(state.weights[m], lastId[m], null, m);
+  lastId[m] = cur.id;
+  phase = "asking";
+  qStart = performance.now();
+  window.scrollTo(0, 0);
+  card.classList.remove("ok", "bad");
+  fb.innerHTML = "";
+  if (m === "A") {
+    promptEl.className = "prompt" + (cur.kb.length > 12 ? " long" : "");
+    promptEl.innerHTML = kbHtml(cur.kb);
+    meaningEl.textContent = cur.mean;
+  } else {
+    promptEl.className = "prompt joy";
+    promptEl.innerHTML = sym(cur.joy);
+    meaningEl.textContent = "Which keyboard shortcut is this?";
+    renderOptions();
+  }
+  $("pauseBtn").textContent = "⏸ Pause";
+  startTimer();
+}
+
+function sym(s){
+  return esc(s).replace(/([×○□△])/g, '<span class="sym">$1</span>');
+}
+function kbHtml(kb){
+  return kb.split(" / ").map(function(alt){
+    return alt.split("+").map(function(p){ return "<kbd>" + esc(p.trim()) + "</kbd>"; }).join(" + ");
+  }).join(" / ");
+}
+function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+function renderOptions(){
+  options = makeOptions(cur);
+  var box = $("options"); box.innerHTML = "";
+  options.forEach(function(it, i){
+    var b = document.createElement("button");
+    b.innerHTML = '<span class="num">' + (i + 1) + '.</span> ' + esc(it.kb) + '<div class="small">' + esc(it.mean) + '</div>';
+    b.dataset.id = it.id;
+    b.addEventListener("click", function(){ if (phase === "asking" && state.mode === "B") answerB(it.id, b); });
+    box.appendChild(b);
+  });
+}
+
+function startTimer(){
+  clearInterval(timerInt);
+  bar.style.width = "100%";
+  timerInt = setInterval(function(){
+    if (phase !== "asking") return;
+    var left = 1 - (performance.now() - qStart) / TIMEOUT_MS;
+    bar.style.width = Math.max(0, left * 100) + "%";
+    if (left <= 0) { if (state.mode === "A") finishA(false, null, "timeout"); else finishB(false, null, "timeout"); }
+  }, 100);
+}
+
+function record(ok){
+  var m = state.mode;
+  state.score[m].total++;
+  if (ok) { state.score[m].ok++; state.streak[m]++; state.best[m] = Math.max(state.best[m], state.streak[m]); }
+  else state.streak[m] = 0;
+  updateWeight(state.weights[m], cur.id, ok);
+  save(); renderStats();
+}
+
+function noteHtml(ok){
+  return (ok && cur.note) ? '<div class="small">' + esc(cur.note) + '</div>' : '';
+}
+
+function finishA(ok, gotLabel, why, note){
+  if (phase !== "asking") return;
+  phase = "feedback";
+  clearTimeout(graceTimer); clearTimeout(l1Timer);
+  record(ok);
+  card.classList.add(ok ? "ok" : "bad");
+  var html;
+  if (ok) {
+    html = '<div class="big">✅ Correct!</div><div>Answer: <span class="ans">' + sym(cur.joy) + '</span></div>';
+    html += noteHtml(true);
+    if (note) html += '<div class="small">' + esc(note) + '</div>';
+  } else {
+    var head = why === "timeout" ? "⏰ Time's up" : (why === "reveal" ? "🤔 The answer:" : "❌ Wrong");
+    html = '<div class="big">' + head + '</div>';
+    if (gotLabel) html += '<div>You pressed: <b>' + esc(gotLabel) + '</b></div>';
+    html += '<div>Correct: <span class="ans">' + sym(cur.joy) + '</span> &nbsp;=&nbsp; ' + esc(cur.kb) + '</div>';
+    if (cur.note) html += '<div class="small">' + esc(cur.note) + '</div>';
+  }
+  fb.innerHTML = html;
+  nextTimer = setTimeout(nextQuestion, ok ? (cur.note ? 4200 : 1500) : 4200);
+}
+
+function finishB(ok, chosenBtn, why){
+  if (phase !== "asking") return;
+  phase = "feedback";
+  record(ok);
+  card.classList.add(ok ? "ok" : "bad");
+  var btns = $("options").querySelectorAll("button");
+  btns.forEach(function(b){ if (b.dataset.id === cur.id) b.classList.add("correct"); });
+  if (chosenBtn && !ok) chosenBtn.classList.add("wrong");
+  var html = ok ? '<div class="big">✅ Correct!</div>' : '<div class="big">' + (why === "timeout" ? "⏰ Time's up" : (why === "reveal" ? "🤔 The answer:" : "❌ Wrong")) + '</div>';
+  html += '<div><span class="ans">' + sym(cur.joy) + '</span> &nbsp;=&nbsp; ' + esc(cur.kb) + ' <span class="small">(' + esc(cur.mean) + ')</span></div>';
+  if (cur.note) html += '<div class="small">' + esc(cur.note) + '</div>';
+  fb.innerHTML = html;
+  nextTimer = setTimeout(nextQuestion, ok ? (cur.note ? 4200 : 1500) : 4200);
+}
+function answerB(id, btn){
+  // same shortcut text = correct (e.g. D-pad up and R2 + D-pad up are both Up arrow)
+  var chosen = BY_ID[id];
+  finishB(id === cur.id || (chosen && chosen.kb === cur.kb), btn, "answer");
+}
+
+/* ===================== INPUT MODE A ===================== */
+function inStartGrace(){ return performance.now() - qStart < START_GRACE_MS; }
+
+function handleInput(inputId, label, note){
+  if (phase !== "asking" || state.mode !== "A" || !inputId) return;
+  if (inStartGrace() && !isCorrect(cur.id, inputId)) return; // leftover turbo / stuck key
+  $("log").textContent = "Last input read: " + label;
+  finishA(isCorrect(cur.id, inputId), label, "answer", note);
+}
+
+function onKeyDown(e){
+  held[e.code || e.key] = true;
+  if (e.key === "Meta" || e.key === "OS") suppressWinUp = true;
+  if (pendingBare && /^(Control|Shift|Alt|Meta)(Left|Right)$/.test(e.code || "")) {
+    if (e.code.indexOf("Control") === 0) pendingBare.mods.ctrl = true;
+    if (e.code.indexOf("Shift") === 0) pendingBare.mods.shift = true;
+    if (e.code.indexOf("Alt") === 0) pendingBare.mods.alt = true;
+    if (e.code.indexOf("Meta") === 0) pendingBare.mods.meta = true;
+  }
+  var k = normKey(e);
+
+  // Mode B: 1-4 to choose
+  if (state.mode === "B") {
+    if (phase === "asking" && /^[1-4]$/.test(k) && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      var idx = +k - 1, btn = $("options").querySelectorAll("button")[idx];
+      if (btn) answerB(options[idx].id, btn);
+      return;
+    }
+    if (!(k === "f5" || k === "f12" || (e.ctrlKey && k === "r"))) e.preventDefault();
+    return;
+  }
+
+  // refresh & devtools still allowed
+  if (k === "f5" || k === "f12" || (e.ctrlKey && k === "r")) return;
+  e.preventDefault();
+
+  if (phase !== "asking") return;
+  if (e.repeat) return;
+
+  var mods = {ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey};
+
+  if (isModifierOnly(e)) {
+    if (e.key === "Shift" && !pendingBare) {
+      // L1 = Shift. Wait a moment: if an arrow or Enter follows, it's L1 + D-pad / L1 + □.
+      clearTimeout(graceTimer);
+      graceTimer = setTimeout(function(){ handleInput("shift", "Shift"); }, MOD_GRACE_MS + 80);
+    }
+    return; // Ctrl / Alt / Win alone ignored
+  }
+
+  clearTimeout(graceTimer);
+  var id = keyInputId(e, mods);
+
+  // Key arrived without modifier: Ctrl/Shift/Win may arrive slightly late. Wait.
+  var bare = !mods.ctrl && !mods.shift && !mods.alt && !mods.meta;
+  var couldBeModified = ["a","c","d","h","k","s","v","w","z","backspace","enter","tab","arrowup","arrowdown","arrowleft","arrowright"].indexOf(k) >= 0;
+  if (bare && couldBeModified) {
+    var snap = {key:e.key, code:e.code, ctrlKey:e.ctrlKey, shiftKey:e.shiftKey, altKey:e.altKey, metaKey:e.metaKey};
+    pendingBare = {mods: {ctrl:false, shift:false, alt:false, meta:false}};
+    var pb = pendingBare;
+    graceTimer = setTimeout(function(){
+      pendingBare = null;
+      var m2 = {ctrl: pb.mods.ctrl || !!held["ControlLeft"] || !!held["ControlRight"], shift: pb.mods.shift || !!held["ShiftLeft"] || !!held["ShiftRight"], alt: pb.mods.alt || !!held["AltLeft"] || !!held["AltRight"], meta: pb.mods.meta || !!held["MetaLeft"] || !!held["MetaRight"]};
+      var id2 = (m2.ctrl || m2.shift || m2.alt || m2.meta) ? keyInputId(snap, m2) : id;
+      handleInput(id2, inputLabel(id2, {key:snap.key, code:snap.code, ctrlKey:m2.ctrl, shiftKey:m2.shift, altKey:m2.alt, metaKey:m2.meta}));
+    }, MOD_GRACE_MS);
+    return;
+  }
+  handleInput(id, inputLabel(id, e));
+}
+function onKeyUp(e){
+  delete held[e.code || e.key];
+  // releasing the Windows key alone opens the Start menu; swallow it when possible
+  if ((e.key === "Meta" || e.key === "OS") && suppressWinUp) { suppressWinUp = false; e.preventDefault(); }
+}
+
+function isUiTarget(t){ return !!(t && t.closest && t.closest("button, a, input, select, textarea, label, summary")); }
+
+function onMouseDown(e){
+  if (e.button === 0) {
+    if (state.mode !== "A" || phase !== "asking") return;
+    if (cur.id !== "lclick" && isUiTarget(e.target)) return; // clicking menu buttons with the mouse
+    handleInput("lclick", "Left click");
+    if (cur.id === "lclick" && isUiTarget(e.target)) { e.preventDefault(); suppressClick = true; }
+  } else if (e.button === 2) {
+    if (state.mode !== "A") return;
+    handleInput("rclick", "Right click");
+  }
+}
+var suppressClick = false;
+document.addEventListener("click", function(e){
+  if (suppressClick) { suppressClick = false; e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener("contextmenu", function(e){
+  e.preventDefault();
+  if (state.mode === "A" && phase === "asking") handleInput("rclick", "Right click");
+});
+
+/* Running-apps switcher (D-pad left / right): the window loses focus */
+function onBlur(){
+  if (state.mode !== "A" || phase !== "asking") return;
+  pendingBlur = true;
+}
+function onFocusBack(){
+  if (!pendingBlur) return;
+  pendingBlur = false;
+  if (state.mode !== "A" || phase !== "asking") return;
+  clearTimeout(blurTimer);
+  blurTimer = setTimeout(function(){
+    if (phase !== "asking") return;
+    if (cur.kind === "switcher") handleInput("altblur", "running-apps switcher opened", "The switcher took focus for a moment. The browser can't tell left from right, so it counts as correct.");
+    else if (cur.kind === "voice" || cur.kind === "snip") { /* Win+H / snipping overlay can take focus; wait for the gamepad or key */ }
+    else finishA(false, "running-apps switcher opened", "answer");
+  }, 250);
+}
+
+/* Ctrl+W: tab is about to close */
+window.addEventListener("beforeunload", function(e){
+  save();
+  if (!quizActive) return;
+  if (state.mode === "A" && phase === "asking" && cur && cur.id === "ctrlw") {
+    finishA(true, "Ctrl+W", "answer", "Ctrl+W tried to close the tab. If a question pops up, choose \"Cancel\" to stay on this page.");
+  }
+  e.preventDefault();
+  e.returnValue = "Joystick practice is still running. Leave this page?";
+  return e.returnValue;
+});
+
+document.addEventListener("keydown", onKeyDown, true);
+document.addEventListener("keyup", onKeyUp, true);
+document.addEventListener("mousedown", onMouseDown, true);
+window.addEventListener("blur", onBlur);
+window.addEventListener("focus", onFocusBack);
+document.addEventListener("visibilitychange", function(){ if (document.hidden) onBlur(); else onFocusBack(); });
+
+/* ===================== GAMEPAD (raw buttons) ===================== */
+// Used so △ (Win+H) and L2 + L1 (Win+Shift+S) can be answered even when Windows swallows those shortcuts.
+var padPrev = {};      // pad index -> {name: pressed}
+var padAxisPrev = {};
+var l1Pending = false, l1Timer = null, l1Combo = false;
+var L1_GRACE_MS = 320;
+
+function hatDirs(axes, buttons){
+  var d = {};
+  // POV hat is often exposed as an axis whose resting value is outside [-1, 1] or a set of 9 steps.
+  for (var i = 0; i < axes.length; i++) {
+    var v = axes[i];
+    if (i < 4) continue; // sticks
+    var hat = null;
+    if (v > 1.05 || v < -1.05) continue;
+    // Chromium hat encoding: -1 up, -0.714 up-right, -0.429 right, -0.143 down-right, 0.143 down, 0.429 down-left, 0.714 left, 1 up-left, ~1.286 center
+    var steps = [-1, -0.7142857, -0.4285714, -0.1428571, 0.1428571, 0.4285714, 0.7142857, 1];
+    var best = -1, bd = 0.08;
+    for (var s = 0; s < steps.length; s++){ var dd = Math.abs(v - steps[s]); if (dd < bd) { bd = dd; best = s; } }
+    if (best < 0) continue;
+    hat = best;
+    if (hat === 0 || hat === 1 || hat === 7) d.dup = true;
+    if (hat === 3 || hat === 4 || hat === 5) d.ddown = true;
+    if (hat === 1 || hat === 2 || hat === 3) d.dright = true;
+    if (hat === 5 || hat === 6 || hat === 7) d.dleft = true;
+  }
+  return d;
+}
+
+function readPad(gp){
+  var pressed = {};
+  for (var i = 0; i < gp.buttons.length; i++) {
+    var b = gp.buttons[i];
+    if (b && (b.pressed || b.value > 0.5)) {
+      var n = padButtonName(i, gp.mapping);
+      if (n) pressed[n] = true;
+    }
+  }
+  return pressed;
+}
+
+function onPadPress(name, pressed){
+  if (name === "l1") {
+    if (pressed.l2 && !pressed.r2) { handleInput("snip", "L2 + L1"); return; }
+    // L1 alone = Shift, but L1 + □ / D-pad may follow. Wait.
+    l1Pending = true; l1Combo = false;
+    clearTimeout(l1Timer);
+    l1Timer = setTimeout(function(){
+      if (l1Pending && !l1Combo) handleInput("shift", "L1");
+      l1Pending = false;
+    }, L1_GRACE_MS);
+    return;
+  }
+  if (name === "l2" || name === "r2" || name === "r1") return;
+  var act = padAction(name, pressed);
+  if (!act) return;
+  if (l1Pending && act.id.indexOf("sh") === 0) { l1Combo = true; l1Pending = false; clearTimeout(l1Timer); }
+  handleInput(act.id, act.label);
+}
+
+function onPadRelease(name){
+  if (name === "l1" && l1Pending && !l1Combo) {
+    l1Pending = false; clearTimeout(l1Timer);
+    handleInput("shift", "L1");
+  }
+}
+
+function pollPads(){
+  var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (var p = 0; p < pads.length; p++) {
+    var gp = pads[p];
+    if (!gp) continue;
+    var now = readPad(gp);
+    var prev = padPrev[p] || {};
+    for (var n in now) if (now[n] && !prev[n]) onPadPress(n, now);
+    for (var m in prev) if (prev[m] && !now[m]) onPadRelease(m);
+    padPrev[p] = now;
+  }
+  requestAnimationFrame(pollPads);
+}
+if (navigator.getGamepads) requestAnimationFrame(pollPads);
+
+/* ===================== UI BUTTONS ===================== */
+$("modeA").addEventListener("click", function(){ setMode("A"); });
+$("modeB").addEventListener("click", function(){ setMode("B"); });
+$("refBtn").addEventListener("click", function(){ $("ref").classList.toggle("hidden"); });
+$("revealBtn").addEventListener("click", function(){
+  if (phase === "feedback") { nextQuestion(); return; }
+  if (phase !== "asking") return;
+  if (state.mode === "A") finishA(false, null, "reveal"); else finishB(false, null, "reveal");
+});
+$("nextBtn").addEventListener("click", function(){ nextQuestion(); });
+$("pauseBtn").addEventListener("click", function(){
+  if (phase === "paused") { nextQuestion(); return; }
+  phase = "paused"; clearTimeout(nextTimer); clearInterval(timerInt); clearTimeout(l1Timer);
+  fb.innerHTML = '<div class="big">⏸ Paused</div><div class="small">Press "Resume" to start again. While paused, Ctrl+W is not blocked.</div>';
+  $("pauseBtn").textContent = "▶ Resume";
+  quizActive = false;
+});
+$("resetBtn").addEventListener("click", function(){
+  var m = state.mode;
+  state.score[m] = {ok:0,total:0}; state.streak[m] = 0; state.best[m] = 0; state.weights[m] = newWeights();
+  save(); renderStats();
+});
+// UI buttons must not keep focus, so Enter from □ doesn't press a button
+document.addEventListener("click", function(e){ var b = e.target.closest && e.target.closest("button"); if (b && !b.closest("#options")) b.blur(); });
+document.addEventListener("mouseup", function(){ var a = document.activeElement; if (a && a.tagName === "BUTTON" && !a.closest("#options")) a.blur(); });
+
+$("refBody").innerHTML = REF_ROWS.map(function(r){ return "<tr><td class='j'>" + sym(r[0]) + "</td><td>" + esc(r[1]) + "</td><td>" + esc(r[2]) + "</td></tr>"; }).join("");
+
+var origNext = nextQuestion;
+nextQuestion = function(){ quizActive = true; origNext(); };
+
+setMode(state.mode === "B" ? "B" : "A");
+})();
+</script>
+</body>
+</html>
